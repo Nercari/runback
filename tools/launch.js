@@ -166,6 +166,12 @@ function slotsCreated(setupOutput) {
   return m ? Number(m[1]) : 0;
 }
 
+// A new addon Lua file (a module split out of Runback.lua) is not found by /reload, only by a client launch.
+function addonCreated(setupOutput) {
+  const m = /new addon files: (\d+)/.exec(setupOutput);
+  return m ? Number(m[1]) : 0;
+}
+
 // What to do with the bridge and what to tell the player about the game.
 function plan({ bridgeRunning, bridgeChanged, gameRunning, addonChanged, newFiles }) {
   const bridge = !bridgeRunning ? 'start' : bridgeChanged ? 'restart' : 'keep';
@@ -367,7 +373,7 @@ function main(argv) {
     console.log('\nInstall failed; the message above says why. Nothing was started.');
     return closeSoon(1);
   }
-  const newFiles = slotsCreated(setup.out) > 0;
+  const newFiles = slotsCreated(setup.out) > 0 || addonCreated(setup.out) > 0;
   console.log(`install: ${firstInstall ? 'installed' : addonChanged ? 'addon updated' : 'addon already up to date'}${newFiles ? ', new slot files added' : ''}`);
 
   if (!WIN) {
@@ -405,6 +411,7 @@ module.exports = {
   update,
   addonDiffers,
   slotsCreated,
+  addonCreated,
   plan,
   GAME_TEXT,
   bridgeRunning,

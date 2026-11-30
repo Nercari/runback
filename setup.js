@@ -156,13 +156,16 @@ function copyAddon(client) {
   const dest = path.join(client, 'Interface', 'AddOns', 'Runback');
   fs.mkdirSync(dest, { recursive: true });
   let copied = 0;
+  let created = 0;
   for (const f of fs.readdirSync(ADDON_SRC)) {
     const target = path.join(dest, f);
-    if (f === 'Inbox.lua' && fs.existsSync(target)) continue; // the bridge owns it once running
+    const existed = fs.existsSync(target);
+    if (f === 'Inbox.lua' && existed) continue; // the bridge owns it once running
     fs.copyFileSync(path.join(ADDON_SRC, f), target);
     copied++;
+    if (!existed) created++;
   }
-  return { dest, copied };
+  return { dest, copied, created };
 }
 
 // A config.json from before the rename, or from before agents: fix the paths
@@ -283,8 +286,10 @@ try {
   const account = findAccount(client);
   console.log(`account  : ${account}`);
   migrateOldInstall(client, account);
-  const { dest, copied } = copyAddon(client);
+  const { dest, copied, created } = copyAddon(client);
   console.log(`addon    : ${copied} file(s) -> ${dest}`);
+  // The client finds addon files only at launch, so /reload cannot load a file that is new.
+  if (created) console.log(`new addon files: ${created}`);
   const cfg = writeConfig(client, account);
   console.log(`project  : ${cfg.defaultCwd || 'the mentor workspace'}  (change with /runback cd in game, or defaultCwd in config.json)`);
   console.log(`agent    : ${cfg.agent} by default (change with /runback agent in game, or "agent" in config.json)`);
