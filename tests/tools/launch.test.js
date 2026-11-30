@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const launch = require("../../tools/launch");
-const { update, addonDiffers, slotsCreated, plan, GAME_TEXT } = launch;
+const { update, addonDiffers, slotsCreated, addonCreated, plan, GAME_TEXT } = launch;
 
 function tmp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "launch-"));
@@ -372,6 +372,12 @@ test("addonDiffers: missing or changed files count, the bridge-owned Inbox.lua d
   assert.equal(addonDiffers(src, dest), false);
   fs.writeFileSync(path.join(src, "Runback.lua"), "b");
   assert.equal(addonDiffers(src, dest), true, "changed file");
+});
+
+test("addonCreated reads the new addon files line, so a split-out module forces a relaunch", () => {
+  assert.equal(addonCreated("addon    : 22 file(s) -> x\nnew addon files: 1\nslots: 200  files created: 0  already present: 15003"), 1);
+  assert.equal(addonCreated("addon    : 22 file(s) -> x\nslots: 200  files created: 0  already present: 15003"), 0);
+  assert.equal(addonCreated(""), 0);
 });
 
 test("slotsCreated reads install-slots output", () => {
