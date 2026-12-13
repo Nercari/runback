@@ -16,7 +16,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { describeToolUse, ruleFor, rulesFor, baseName, validModel, validEffort } = require('./protocol');
+const { describeToolUse, ruleFor, rulesFor, baseName, validModel, validEffort, contextBlock } = require('./protocol');
 const M = require('./models');
 const MentorGuard = require('./forever/modules/05-mentor-guard');
 const REPO = path.join(__dirname, '..');
@@ -463,10 +463,12 @@ const AGENTS = {
     // A resumed chat therefore also gets the current context on top of the
     // message, as Codex does, or it answers about the character as it was when
     // the chat began.
-    input: ({ prompt, systemShort, resume, images }) => {
+    // Only the bare context: the reply format and the primer are in the
+    // session's system prompt already.
+    input: ({ prompt, context, resume, images }) => {
       const attached = images && images.length ? `\n\nAttached screenshots: ${images.join(', ')} — read them with your Read tool` : '';
-      const now = resume && String(systemShort || '').trim();
-      const head = now ? `[The game context below is current as of this message. It replaces the older copy in your instructions and in earlier messages.]\n${now}\n\n` : '';
+      const now = resume && String(context || '').trim();
+      const head = now ? `[The game context below is current as of this message. It replaces the older copy in your instructions and in earlier messages.]\n${contextBlock(now)}` : '';
       return { stdin: head + prompt + attached };
     },
     env: (env) => { delete env.CLAUDECODE; return env; }, // a bridge started from inside Claude Code can still launch it

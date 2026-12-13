@@ -839,7 +839,7 @@ function runJob(job) {
   const system = P.systemPrompt(ctx, primer(), look);
   const systemShort = P.systemPrompt(ctx, '', look);
   const promptFile = path.join(TMP_DIR, `prompt-${job.id}-${Date.now().toString(36)}.txt`);
-  const input = agent.input({ prompt: job.text, system, systemShort, resume, images: job.images, cfg: acfg });
+  const input = agent.input({ prompt: job.text, system, systemShort, context: ctx, resume, images: job.images, cfg: acfg });
   if (input.promptFile !== undefined) {
     try { fs.mkdirSync(TMP_DIR, { recursive: true }); fs.writeFileSync(promptFile, input.promptFile); }
     catch (e) { finish(job, 'error', `Could not write the prompt file ${promptFile}: ${e.message}`); return; }
