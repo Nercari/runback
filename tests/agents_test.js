@@ -64,6 +64,14 @@ test('Claude Code: headless stream-json with the allowlist, resume and system pr
   const bare = A.AGENTS.claude.args({ cfg: {}, resume: '', system: '', cwd: 'C:\\p' });
   assert.deepEqual(bare, ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits']);
   assert.deepEqual(A.AGENTS.claude.input({ prompt: 'hi', system: SYS, systemShort: 'x', resume: '' }), { stdin: 'hi' });
+  // --resume ignores a new --append-system-prompt, so a resumed chat carries the current context in the message.
+  // Only the bare context, never the reply format that systemShort always carries.
+  const short = P.systemPrompt('LEVEL 43', '', {});
+  const resumed = A.AGENTS.claude.input({ prompt: 'hi', system: SYS, systemShort: short, context: 'LEVEL 43', resume: 'sess-1' }).stdin;
+  assert.match(resumed, /replaces the older copy/);
+  assert.ok(resumed.includes('LEVEL 43\n[End of context]\n\nhi'), resumed);
+  assert.ok(!resumed.includes(short.split('\n')[0]), 'no reply format on a resumed message');
+  assert.equal(A.AGENTS.claude.input({ prompt: 'hi', system: SYS, systemShort: P.systemPrompt('', '', {}), context: '', resume: 'sess-1' }).stdin, 'hi');
   const env = A.AGENTS.claude.env({ CLAUDECODE: '1', PATH: 'x' });
   assert.equal(env.CLAUDECODE, undefined);
   assert.equal(env.PATH, 'x');

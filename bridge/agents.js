@@ -16,7 +16,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { describeToolUse, ruleFor, rulesFor, baseName, validModel, validEffort } = require('./protocol');
+const { describeToolUse, ruleFor, rulesFor, baseName, validModel, validEffort, contextBlock } = require('./protocol');
 const M = require('./models');
 const MentorGuard = require('./forever/modules/05-mentor-guard');
 const REPO = path.join(__dirname, '..');
@@ -458,9 +458,18 @@ const AGENTS = {
       if (system) a.push('--append-system-prompt', system);
       return a.concat(Array.isArray(cfg.extraArgs) ? cfg.extraArgs : []);
     },
-    input: ({ prompt, images }) => {
+    // Claude Code keeps the system prompt a session started with: on --resume a
+    // new --append-system-prompt is ignored (upstream eec91ba, seen on 2.1.337).
+    // A resumed chat therefore also gets the current context on top of the
+    // message, as Codex does, or it answers about the character as it was when
+    // the chat began.
+    // Only the bare context: the reply format and the primer are in the
+    // session's system prompt already.
+    input: ({ prompt, context, resume, images }) => {
       const attached = images && images.length ? `\n\nAttached screenshots: ${images.join(', ')} — read them with your Read tool` : '';
-      return { stdin: prompt + attached };
+      const now = resume && String(context || '').trim();
+      const head = now ? `[The game context below is current as of this message. It replaces the older copy in your instructions and in earlier messages.]\n${contextBlock(now)}` : '';
+      return { stdin: head + prompt + attached };
     },
     env: (env) => { delete env.CLAUDECODE; return env; }, // a bridge started from inside Claude Code can still launch it
     parser: claudeParser,
