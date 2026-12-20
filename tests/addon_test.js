@@ -1144,6 +1144,21 @@ test('a restore bundle addressed to this session adds the missing chats once', (
   assert.equal(vm.num('#RunbackDB.chats'), 2);
 });
 
+test('chat names and titles are cut on whole UTF-8 letters, and only an ASCII first letter is capitalized', () => {
+  const vm = newVM();
+  login(vm);
+  // "a" then 30 two-byte letters: a 24-byte cut would split the 12th "é".
+  const long = 'a' + 'é'.repeat(30);
+  vm.run(`SlashCmdList.RUNBACK("rename ${long}")`);
+  assert.equal(vm.evaluate('RunbackDB.chats[1].name'), 'a' + 'é'.repeat(23));
+
+  const vm2 = newVM();
+  login(vm2);
+  connect(vm2);
+  vm2.run('Runback.Send("água fria agora")');
+  assert.equal(vm2.evaluate('RunbackDB.chats[1].name'), 'água fria agora');
+});
+
 test('chat management commands: new, chat, rename, delete, clear, copy', () => {
   const vm = newVM();
   login(vm);
