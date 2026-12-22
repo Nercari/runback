@@ -14,7 +14,7 @@
 //                 with the tool outside the coach's folder and its output inside
 //   anything else refused
 //
-// Zero dependencies. Tests: tests/forever/coach_files.test.js.
+// Zero dependencies. Tests: tests/forever/mentor_prompt_file_tools.test.js.
 
 const fs = require('fs');
 const os = require('os');
