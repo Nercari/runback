@@ -165,6 +165,7 @@ let transcripts = readJson(TRANSCRIPT_FILE, { chats: {}, tokens: {} });
 if (!transcripts.chats) transcripts.chats = {};
 if (!transcripts.tokens) transcripts.tokens = {};
 if (P.pruneStale(state, transcripts)) { saveState(); saveTranscripts(); }
+if (P.splitOldSessions(state, transcripts)) saveState();
 let pendingRestore = null;
 let stripSeenAt = 0;
 
@@ -186,7 +187,7 @@ function noteMessage(job, role, text) {
   const m = { role, text: String(text ?? '').slice(0, 4000), id: job.id, t: Math.floor(Date.now() / 1000) };
   if (role === 'assistant' && job.agent) m.agent = job.agent;
   c.messages.push(m);
-  while (c.messages.length > 200) c.messages.shift();
+  while (c.messages.length > P.TRANSCRIPT_MAX) c.messages.shift();
   c.updated = Date.now();
   saveTranscripts();
 }
@@ -215,10 +216,12 @@ function forgetChat(job) {
   const had = !!transcripts.chats[job.chat];
   delete transcripts.chats[job.chat];
   forgotten.add(job.chat);
-  delete state.sessions[sessKey(job)];
   delete state.sessions[chatKey(job)];
-  if (state.sessionCwd) delete state.sessionCwd[sessKey(job)];
-  if (state.sessionAgent) delete state.sessionAgent[sessKey(job)];
+  for (const skey of [sessKey(job), sessKey(job, true)]) {
+    delete state.sessions[skey];
+    if (state.sessionCwd) delete state.sessionCwd[skey];
+    if (state.sessionAgent) delete state.sessionAgent[skey];
+  }
   if (pendingRestore) pendingRestore.chats = pendingRestore.chats.filter(c => c.id !== job.chat);
   saveTranscripts();
   log(`#${job.id}${job.session ? '@' + job.session : ''} forgot chat ${job.chat}${had ? '' : ' (nothing stored)'}`);
@@ -759,7 +762,8 @@ function runJob(job) {
   }
   // A translate job runs with every tool off (other players' text must never
   // reach a tool), so an agent without that switch is refused.
-  const noTools = job.cmd === 'translate';
+  const noTools = P.carriesPlayerChat(job) || (!!agent.toolFree && P.followsPlayerChat(job));
+  job.noTools = noTools;
   if (noTools && !agent.toolFree) {
     log(`${tag} translate job refused on ${agentId}: no tool limit`);
     finish(job, 'error', `${agent.name} cannot run the translator: it has no way to turn its tools off, and other players' text must never reach a tool. Switch this chat to ${A.toolFreeAgentNames()} with /runback agent.`);
@@ -816,23 +820,27 @@ function runJob(job) {
     finish(job, 'error', `${agent.name} is not installed on the bridge PC: ${cmd.note}.`);
     return;
   }
-  const skey = sessKey(job);
-  if (job.newSession) { delete state.sessions[skey]; delete state.sessions[key]; }
+  // A tool-free turn and a turn with tools never share a session: what other
+  // players wrote stays in the history of sessions that have no tools.
+  const skey = sessKey(job, noTools);
+  // The key ordinary turns used before sessKey; a tool-free turn never had one.
+  const oldKey = noTools ? skey : key;
+  if (job.newSession) for (const k of [sessKey(job), sessKey(job, true), key]) delete state.sessions[k];
   // Agents keep sessions per project folder, and a session belongs to the agent
   // that made it, so a chat that changes either starts fresh.
   const prevCwd = state.sessionCwd && state.sessionCwd[skey];
   if (prevCwd && !sameFolder(prevCwd, cwd) && state.sessions[skey]) {
     log(`${tag} folder changed (${prevCwd} -> ${cwd}): new session`);
-    delete state.sessions[skey]; delete state.sessions[key];
+    delete state.sessions[skey]; delete state.sessions[oldKey];
   }
   const prevAgent = (state.sessionAgent && state.sessionAgent[skey]) || 'claude';
   if (prevAgent !== agentId && state.sessions[skey]) {
     log(`${tag} agent changed (${prevAgent} -> ${agentId}): new session`);
-    delete state.sessions[skey]; delete state.sessions[key];
+    delete state.sessions[skey]; delete state.sessions[oldKey];
   }
   maybeOfferRestore(job);
   noteMessage(job, 'user', job.text);
-  const resume = state.sessions[skey] || state.sessions[key];
+  const resume = state.sessions[skey] || state.sessions[oldKey];
 
   const ctx = gameContext();
   const look = A.lookFor(agentId);

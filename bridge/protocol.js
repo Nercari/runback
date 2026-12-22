@@ -68,7 +68,37 @@ function slotNumber(id, slots) {
 // A chat as the bridge tracks it: the addon's session token plus the chat id.
 function chatKey(job) { return `${job.session || ''}:${job.chat || 'default'}`; }
 // Agent sessions are keyed by chat id alone, which survives an addon data reset.
-function sessKey(job) { return job.chat ? 'chat:' + job.chat : chatKey(job); }
+// A tool-free turn has a session of its own (see carriesPlayerChat), so neither
+// kind of turn can ever resume the other's.
+function sessKey(job, toolFree = false) {
+  const key = job.chat ? 'chat:' + job.chat : chatKey(job);
+  return toolFree ? 'toolfree:' + key : key;
+}
+
+// Other players' chat, by the addon's command or by the marker it puts on the text.
+const PLAYER_CHAT = /^\s*(?:\[runback cmd=\w+\]\s*)?\[translate\]/i;
+function carriesPlayerChat(job) {
+  return job.cmd === 'translate' || PLAYER_CHAT.test(String(job.text || ''));
+}
+// A plain message typed in the chat named "translate" follows up on a translation
+// ("answer Hansi: yes"), so it belongs to that chat's tool-free session.
+function followsPlayerChat(job) {
+  return !job.cmd && String(job.name || '').trim().toLowerCase() === 'translate';
+}
+// Once per state file: sessions saved before tool-free turns had their own key. One
+// is kept only when its whole transcript is known and holds no other player's chat;
+// any other chat starts a fresh session. Returns true when the state changed.
+function splitOldSessions(state, transcripts) {
+  if (state.toolFreeSessions) return false;
+  state.toolFreeSessions = 1;
+  for (const key of Object.keys(state.sessions || {})) {
+    const chat = transcripts.chats[key.slice(key.indexOf(':') + 1)];
+    const known = chat && Array.isArray(chat.messages) && chat.messages.length > 0 && chat.messages.length < TRANSCRIPT_MAX;
+    if (!known || chat.messages.some(m => m && m.role === 'user' && PLAYER_CHAT.test(String(m.text || '')))) delete state.sessions[key];
+  }
+  return true;
+}
+const TRANSCRIPT_MAX = 200; // messages kept per chat in transcripts.json
 
 // ---------------------------------------------------------------------------
 // Dedup: message ids restart whenever the addon's saved data is reset, so they
@@ -1058,6 +1088,10 @@ module.exports = {
   slotPolls,
   chatKey,
   sessKey,
+  carriesPlayerChat,
+  followsPlayerChat,
+  splitOldSessions,
+  TRANSCRIPT_MAX,
   alreadyHandled,
   markHandled,
   pruneStale,

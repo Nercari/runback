@@ -445,7 +445,9 @@ const AGENTS = {
     args({ cfg, resume, system, noTools }) {
       const a = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', cfg.permissionMode || 'acceptEdits'];
       if (noTools) {
-        a.push('--tools', ''); // a translate job: other players' text must never reach a tool
+        // A translate job: other players' text must never reach a tool. --tools covers
+        // the built-in ones, --strict-mcp-config the MCP servers in the user's settings.
+        a.push('--strict-mcp-config', '--tools', '');
       } else {
         const rules = Array.isArray(cfg.allowedTools) ? cfg.allowedTools.filter(isRule) : [];
         if (rules.length) a.push('--allowedTools', ...rules);

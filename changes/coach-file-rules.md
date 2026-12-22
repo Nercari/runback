@@ -1,0 +1,4 @@
+### Changed
+
+- **Tighter file rules for the coach.** In the mentor folder a Claude chat writes notes and data files there and nowhere else, and runs only the repo's own coach tools; `bridge/forever/coach-files.js` checks the real path and the exact command of each call and refuses any tool it does not know. A Grok mentor chat now reads and answers only, because Grok has no switch that keeps it to one folder: pick Claude or Codex for reviews, notebooks and the journal.
+- **Translations keep a session of their own.** Translation turns run tool-free in an agent session separate from the chat's conversation. To follow up on a translation, name a chat `translate` and type there. Chats whose saved history holds translations, or is too long to check, start a fresh agent session once after the update; the messages in the window stay.
