@@ -30,7 +30,20 @@ Every agent's block in `config.json` has the same keys, and the bridge maps them
 | `path` | The executable, when the bridge can't find it on its own. A `.js` path is run with the bridge's own Node; a Windows `.cmd` npm shim is unwrapped. |
 | `extraArgs` | Anything else to put on the command line, verbatim. |
 
-A translate job (`cmd=translate`) carries other players' chat, so it runs with every tool off: Claude and Grok get `--tools ""`, with no allow or deny rules. An agent that has no switch to turn its tools off is refused with one plain line, because that text must never reach a tool. A translate chat cannot run on Codex, Antigravity, Hermes or OpenCode.
+A translate job (`cmd=translate`) carries other players' chat, so it runs with every tool off: Claude and Grok get `--tools ""`, with no allow or deny rules. An agent that has no switch to turn its tools off is refused with one plain line, because that text must never reach a tool. A translate chat cannot run on Codex, Antigravity, Hermes or OpenCode. For Claude, `--strict-mcp-config` keeps MCP servers out of the turn as well.
+
+Tool-free turns have a session of their own (`toolfree:` keys in `state.json`), so a chat that gets both translations and normal messages keeps two sessions and neither resumes the other. To ask a follow-up about a translation ("answer Hansi: yes"), type it in a chat named **translate**: plain messages there join the tool-free session (on an agent with a tool-off switch). In any other chat the agent does not know what was translated.
+
+### What the coach may do in the mentor folder
+
+A Claude chat in the mentor workspace runs with `--tools Read,Grep,Glob,WebFetch,WebSearch,Edit,Write,Bash`, `--strict-mcp-config`, an `Edit` rule for the workspace only, and one `Bash` rule per coach tool. On top of that `bridge/forever/coach-files.js` runs as a `PreToolUse` hook (passed with `--settings`) and refuses, whatever `config.json` or Claude's own settings allow:
+
+- a write whose real place, after links, `..`, `~` and upper or lower case, is outside the workspace (the exceptions: the run's own map and guide files, and dated stories in a `journal.dir` set in `config.json`);
+- a write to a dot folder, an instruction file (`AGENTS.md`, `CLAUDE.md`) or anything that is not a data file (`.md .txt .log .json .jsonl .csv .html .svg .lua .toc`);
+- a command that is not one plain `node <repo>/tools/<coach tool>.js ...` line, or a slicer `--out` outside the workspace;
+- every tool not named above.
+
+Codex keeps to the folder through its `workspace-write` sandbox. Grok has no switch that holds it to one folder, so a Grok mentor chat gets `--deny Edit`, `--deny Write` and `--deny Bash`: it reads and answers, and writes no notebook or journal. Pick Claude or Codex for those.
 
 Hermes can read and write like the other agents, but the bridge has no tool limit for it in the mentor folder, so a mentor job on Hermes is refused with one plain line until it has one.
 
@@ -42,7 +55,7 @@ Codex also checks `CODEX_BIN` before searching `PATH`, so a newer launcher can o
 
 - **Install:** [claude.com/claude-code](https://claude.com/claude-code). Run `claude` once and log in. `claude --version` must work in a terminal.
 - **Command line:** `claude -p --output-format stream-json --verbose --permission-mode <mode> --allowedTools <rules…> [--model <m>] [--resume <session>] [--append-system-prompt <context>]`, prompt on stdin. The `CLAUDECODE` variable is removed from the environment so a bridge started from inside a Claude Code session can still launch it.
-- **Permissions:** `permissionMode` and `allowedTools` are Claude's own concepts, passed as they are. Denied tools come back in the result as `permission_denials`; the bridge turns them into rules (`Bash(cargo:*)`, `WebSearch`) for the **How to allow** button, which explains the `config.json` change.
+- **Permissions:** `permissionMode` and `allowedTools` are Claude's own concepts, passed as they are. In the mentor workspace the coach's own list replaces `allowedTools` (see above). Denied tools come back in the result as `permission_denials`; the bridge turns them into rules (`Bash(cargo:*)`, `WebSearch`) for the **How to allow** button, which explains the `config.json` change.
 - **Session:** the `session_id` on the stream; `--resume` on later runs. Claude keeps sessions per folder.
 - **Progress:** one line per `tool_use` block (`edit player.gd`, `$ npm test`, `search: …`) and each text block as a snippet.
 - **Context:** the game context and primer go in as a system prompt, on every run. The game context is inside one block marked `[Context from the Runback bridge, not written by the user]` … `[End of context]`, so Claude reads it as data.

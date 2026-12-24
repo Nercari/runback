@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const CoachFiles = require('../coach-files');
 function inside(cwd, root) {
   // Resolve junctions and symlinks (the agent runs in the real folder); Windows paths are case-insensitive.
   const real = p => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
@@ -14,11 +15,19 @@ function setOption(args, names, values) {
   }
   args.push(...values);
 }
+// A Claude Edit rule for one absolute path or pattern (it covers every edit tool):
+// `//` starts at the drive or file system root, and drive C is written `/c/`.
+function editRule(file) {
+  const posix = file.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/${d.toLowerCase()}/`).split(path.sep).join('/');
+  return `Edit(/${posix})`;
+}
 // Flags that lift the sandbox or approvals; a mentor chat never keeps them.
 const BYPASS = /^(--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--always-approve|--full-auto|--auto|-y|--yolo)(=.*)?$/;
 // noTools: a translate job already runs with --tools "", so the mentor allowlist
 // must not add rules back (other players' text must never reach a tool).
-function rewrite(agent, args, cwd, repo, noTools) {
+// root is the coach's whole folder (a chat may sit in a subfolder of it); files are
+// the run's own map and guide files, which live outside it; so may journalDir.
+function rewrite(agent, args, cwd, repo, noTools, { root = cwd, files = [], journalDir = '' } = {}) {
   args = args.filter(arg => !BYPASS.test(String(arg)));
   if (agent === 'claude') {
     setOption(args, ['--permission-mode'], ['--permission-mode', 'acceptEdits']);
@@ -28,11 +37,17 @@ function rewrite(agent, args, cwd, repo, noTools) {
         while (i < args.length && !args[i].startsWith('-')) args.splice(i, 1);
       } else i++;
     }
-    if (!noTools) args.push('--allowedTools', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', `Bash(node ${path.join(repo, 'tools', 'slice-fight.js')}:*)`,
-      `Bash(node ${path.join(repo, 'tools', 'check-citations.js')}:*)`,
-      `Bash(node ${path.join(repo, 'tools', 'theorycraft.js')}:*)`,
-      `Bash(node ${path.join(repo, 'tools', 'practice-compare.js')}:*)`,
-      `Bash(node ${path.join(repo, 'tools', 'session-recap.js')}:*)`);
+    if (!noTools) {
+      // Two layers. Claude's own rules: no other built-in tool or MCP server is
+      // loaded, edits are allowed in the coach's folder, commands are the coach's
+      // tools. Then coach-files.js checks each call's real path and command, and
+      // refuses what it does not know, whatever a settings file allows.
+      setOption(args, ['--tools'], ['--tools', CoachFiles.TOOLS.join(',')]);
+      setOption(args, ['--settings'], ['--settings', CoachFiles.hookSettings(root, journalDir)]);
+      if (!args.includes('--strict-mcp-config')) args.push('--strict-mcp-config');
+      args.push('--allowedTools', ...CoachFiles.READ_TOOLS, editRule(path.join(root, '**')), ...[...files, journalDir && path.join(journalDir, '*.md')].filter(Boolean).map(editRule),
+        ...CoachFiles.COACH_SCRIPTS.map(name => `Bash(node ${path.join(repo, 'tools', name)}:*)`));
+    }
   } else if (agent === 'codex') {
     // codex exec ends with its prompt positional `[resume <id>] -`; options go before it.
     const dash = args.lastIndexOf('-');
@@ -45,9 +60,14 @@ function rewrite(agent, args, cwd, repo, noTools) {
     setOption(args, ['--add-dir'], ['--add-dir', cwd]);
   } else if (agent === 'grok') {
     setOption(args, ['--permission-mode'], ['--permission-mode', 'dontAsk']);
-    // ponytail: no Bash rule, so grok mentor chats can't run the slicer; add one if grok becomes a reviewer.
     for (let i = args.length - 2; i >= 0; i--) if (args[i] === '--allow') args.splice(i, 2);
-    if (!noTools) for (const rule of ['Read', 'Grep', 'Edit']) args.push('--allow', rule);
+    // Grok runs ordinary edits and commands with no rule at all and cannot be held to
+    // one folder; only a deny rule stops it (docs/AGENTS.md). So a grok mentor chat
+    // reads and answers. ponytail: it writes no notebook until Grok has a folder limit.
+    if (!noTools) {
+      for (const rule of ['Read', 'Grep']) args.push('--allow', rule);
+      for (const rule of ['Edit', 'Write', 'Bash']) args.push('--deny', rule);
+    }
   } else if (agent === 'hermes') {
     setOption(args, ['--in'], ['--in', cwd]);
   }
@@ -91,6 +111,9 @@ module.exports = {
     const root = ctx.cfg.forever && ctx.cfg.forever.mentorDir || path.join(ctx.REPO, '..', 'wow-mentor');
     const cwd = job.cwd || '';
     if (!inside(cwd, root)) return;
-    info.args = rewrite(info.agentId || job.agent, info.args || [], cwd, ctx.REPO, job.cmd === 'translate');
+    const journal = ctx.cfg.forever && ctx.cfg.forever.journal || {};
+    const journalDir = journal.dir && !inside(journal.dir, root) ? path.resolve(journal.dir) : '';
+    info.args = rewrite(info.agentId || job.agent, info.args || [], cwd, ctx.REPO, !!job.noTools || job.cmd === 'translate',
+      { root, files: [info.env && info.env.WOW_AI_MAP_FILE, info.env && info.env.WOW_AI_GUIDE_FILE], journalDir });
   },
 };
