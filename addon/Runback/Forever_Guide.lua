@@ -222,7 +222,7 @@ function M.Skills()
 	local ranks, found = {}, false
 	local a, b, c, d, e = Call(GetProfessions)
 	for _, index in pairs({ a, b, c, d, e }) do
-		local name, _, rank = Call(GetProfessionInfo, index)
+		local name, rank = Call(GetProfessionInfo, index)
 		if type(name) == "string" and tonumber(rank) then ranks[Norm(name)] = tonumber(rank); found = true end
 	end
 	if not found and type(Runback) == "table" and type(Runback.SkillLines) == "function" then
@@ -265,7 +265,10 @@ local function Who()
 	local who = { level = UnitLevel("player") }
 	who.class, who.classToken = UnitClass("player")
 	who.race, who.raceToken = UnitRace("player")
-	if type(UnitFactionGroup) == "function" then who.faction = UnitFactionGroup("player") end
+	if type(UnitFactionGroup) == "function" then
+		local locale, token = UnitFactionGroup("player")
+		who.faction = token or locale
+	end
 	who.quest, who.turned = M.Snapshot()
 	who.standing, who.skill = Standing, M.Skills()
 	return who

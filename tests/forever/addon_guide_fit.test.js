@@ -115,6 +115,21 @@ test('rep and profession: hidden below the need, shown once the player reaches i
     'a quest already in the log is shown whatever the rules say');
 });
 
+test('profession rank comes from GetProfessionInfo second return, not maxRank', () => {
+  const v = vm(`GetProfessions = function() return 1 end
+    GetProfessionInfo = function(i) if i == 1 then return "First Aid", 10, 75 end end
+    C_SkillInfo = { GetNumSkillLines = function() return 0 end }`);
+  assert.equal(v.get('RunbackGuidePanel.Skills()("First Aid")'), '10');
+});
+
+test('faction filter uses the English faction token on a localized client', () => {
+  const v = vm(`UnitFactionGroup = function() return "Aliança", "Alliance" end
+    RunbackGuideDB = { guides = { epoch = 1, version = 1, list = { {
+      id = "g", title = "G", steps = { { kind = "accept", text = "Alliance only.", questId = 201, faction = "Alliance" } }
+    } } }, panel = { shown = true, guide = "g", step = { g = 1 } } }`);
+  assert.equal(rows(v)[0], 'Accept: Alliance only.');
+});
+
 test('level and faction filters: a Horde step and a level 30 step are skipped until they fit', () => {
   const v = vm('FLAGGED[101] = true; FLAGGED[102] = true; FLAGGED[104] = true; REP[72] = 8; SKILL["First Aid"] = 300; FLAGGED[105] = true; FLAGGED[106] = true');
   assert.equal(rows(v)[0], 'Note: The end.');

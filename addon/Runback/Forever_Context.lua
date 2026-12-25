@@ -1,6 +1,8 @@
 local fights, deaths = {}, {}
 local current, encounterName, quest, loginAt = nil, nil, nil, time()
 local xpGained, xpStart = 0, UnitXP and UnitXP("player") or 0
+local xpMax = UnitXPMax and UnitXPMax("player") or 0
+local xpLevel = UnitLevel and UnitLevel("player") or nil
 local meter, playedTotal, playedLevel
 
 local function AddFight(started, stopped)
@@ -155,10 +157,22 @@ RunbackForever.Register({
 		if event == "QUEST_DETAIL" then quest = tostring(GetQuestID and GetQuestID() or "") .. " " .. tostring(GetTitleText and GetTitleText() or "") end
 		if event == "PLAYER_XP_UPDATE" then
 			local now = UnitXP("player") or 0
-			if now >= xpStart then xpGained = xpGained + now - xpStart end
-			xpStart = now
+			local max = UnitXPMax and UnitXPMax("player") or xpMax
+			local level = UnitLevel and UnitLevel("player") or xpLevel
+			local crossed = (xpLevel ~= nil and level ~= xpLevel)
+				or (now < xpStart and xpMax > xpStart)
+				or (max > 0 and xpMax > 0 and max ~= xpMax)
+			if crossed then
+				if xpMax and xpMax > xpStart then xpGained = xpGained + (xpMax - xpStart) end
+				xpGained = xpGained + now
+			elseif now >= xpStart then
+				xpGained = xpGained + now - xpStart
+			end
+			xpStart, xpMax, xpLevel = now, max, level
 		end
-		if event == "PLAYER_LEVEL_UP" then xpStart = 0 end
+		if event == "PLAYER_LEVEL_UP" then
+			xpLevel = select(1, ...) or (UnitLevel and UnitLevel("player")) or xpLevel
+		end
 		if event == "TIME_PLAYED_MSG" then playedTotal, playedLevel = ... end
 	end,
 	init = function()
