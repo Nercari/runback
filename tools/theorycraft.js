@@ -106,10 +106,7 @@ function tankResult(scenario, ctx) {
   const targetLevel = scenario.target?.level ?? 63;
   const gap = Math.max(0, targetLevel * 5 - scenario.level * 5);
   const perPoint = ctx.get("defensePerPoint");
-  const baseDefense = scenario.stats?.defense != null
-    ? Number(scenario.stats.defense || 0)
-    : scenario.level * 5;
-  const defense = baseDefense + Number(scenario.gear?.defense || 0);
+  const defense = (Number(scenario.stats?.defense) || scenario.level * 5) + Number(scenario.gear?.defense || 0);
   const penalty = gap * perPoint;
   const miss = clamp(ctx.get("meleeMiss").base + (defense - scenario.level * 5) * perPoint - penalty, 0, 100);
   const dodge = clamp(stat(scenario, "dodgePct") - penalty, 0, 100);
