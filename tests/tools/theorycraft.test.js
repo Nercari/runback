@@ -146,6 +146,17 @@ test("sourced class ratios change weights and remove unknown warnings", () => {
   assert.ok(!evaluate(scenario, { weights: true }).warnings.some(warning => warning.startsWith("agiPerCritPct")));
 });
 
+test("tank defense keeps the level base when only gear adds defense, and zero stats.defense uses the base too", () => {
+  const scenario = {
+    class: "Warrior", level: 60, role: "tank", hp: 8000,
+    stats: { armor: 16000 }, target: { level: 63 }, abilities: []
+  };
+  near(weights(scenario).defense.avoidancePct, 0.04, 0.01);
+  const zero = structuredClone(scenario);
+  zero.stats.defense = 0;
+  assert.deepEqual(weights(zero), weights(scenario));
+});
+
 test("tank stamina weight adds ten HP before armor reduction", () => {
   const scenario = {
     class: "Warrior", level: 60, role: "tank", hp: 8000,

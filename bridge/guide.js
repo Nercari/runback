@@ -198,7 +198,7 @@ function validateGuideSet(list, why = []) {
   const byId = new Map();
   try {
     if (!Array.isArray(list)) { why.push('guides: not a list'); return { guides: [], why }; }
-    for (const raw of list.slice(0, GUIDE_LIMITS.guides * 4)) {
+    for (const raw of list.slice(-GUIDE_LIMITS.guides * 4)) {
       const g = validateGuide(raw, why);
       if (!g) continue;
       byId.delete(g.id); // re-insert so the newest copy counts as newest

@@ -1052,6 +1052,10 @@ function luaGuides(store) {
       if (s.optional) f.push('optional = true');
       if (s.sticky) f.push('sticky = true');
       if (s.completewith) f.push(`completewith = ${s.completewith}`);
+      if (s.requires) f.push(`requires = { ${s.requires.join(', ')} }`);
+      if (s.exclusive) f.push(`exclusive = { ${s.exclusive.join(', ')} }`);
+      if (s.rep) f.push(`rep = { faction = ${s.rep.faction}, standing = ${s.rep.standing} }`);
+      if (s.profession) f.push(`profession = { name = ${luaStr(s.profession.name)}, skill = ${s.profession.skill} }`);
       lines.push(`\t\t\t\t{ ${f.join(', ')} },`);
     }
     lines.push('\t\t\t} },');

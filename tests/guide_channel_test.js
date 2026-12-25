@@ -125,6 +125,33 @@ test('slot files carry the guides as a Lua table with a version, and only when t
   assert.ok(P.luaTable('X', [], { now: 1, map: P.newMap('m'), guides: store }).includes('guides ='));
 });
 
+test('slot files carry requires, exclusive, rep and profession on a step', () => {
+  const store = G.newGuides('ep0ch');
+  const g = {
+    id: 'demo-avail', title: 'Availability',
+    steps: [{ kind: 'do', text: 'Train at the anvil.', requires: [101, 102], exclusive: [103],
+      rep: { faction: 47, standing: 5 }, profession: { name: 'Blacksmithing', skill: 50 } }]
+  };
+  G.applyGuides(store, [g]);
+  const vm = luaVM();
+  vm.run(P.luaTable('Runback_SlotData', [], { now: 1, cwd: '/x', guides: store }));
+  const s = 'Runback_SlotData.guides.list[1].steps[1]';
+  assert.equal(vm.evaluate(`${s}.requires[1]`), '101');
+  assert.equal(vm.evaluate(`${s}.requires[2]`), '102');
+  assert.equal(vm.evaluate(`${s}.exclusive[1]`), '103');
+  assert.equal(vm.evaluate(`${s}.rep.faction`), '47');
+  assert.equal(vm.evaluate(`${s}.rep.standing`), '5');
+  assert.equal(vm.evaluate(`${s}.profession.name`), 'Blacksmithing');
+  assert.equal(vm.evaluate(`${s}.profession.skill`), '50');
+});
+
+test('a long guide list keeps the newest guides', () => {
+  const store = G.newGuides('ep0ch');
+  const list = Array.from({ length: 50 }, (_, i) => mini('g' + i));
+  G.applyGuides(store, list);
+  assert.deepEqual(store.guides.map((g) => g.id), Array.from({ length: 12 }, (_, i) => 'g' + (38 + i)));
+});
+
 test('one guide round-trips: bridge Lua -> slot data -> Guide.lua -> saved variables', () => {
   const store = G.newGuides('ep0ch');
   G.applyGuides(store, [FULL]);
