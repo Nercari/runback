@@ -92,6 +92,24 @@ async function firstLast(file) {
     await fh.close();
   }
 }
+async function readLineAt(fh, size, offset) {
+  let start = offset;
+  if (start > 0 && start < size) {
+    const backLen = Math.min(65536, start);
+    const back = Buffer.alloc(backLen);
+    await fh.read(back, 0, backLen, start - backLen);
+    const ix = back.lastIndexOf(10);
+    start = ix >= 0 ? start - backLen + ix + 1 : 0;
+  }
+  if (start >= size) return null;
+  const len = Math.min(65536, size - start);
+  const buf = Buffer.alloc(len);
+  const { bytesRead } = await fh.read(buf, 0, len, start);
+  const ix = buf.subarray(0, bytesRead).indexOf(10);
+  const end = ix >= 0 ? start + ix + 1 : start + bytesRead;
+  const line = buf.subarray(0, ix >= 0 ? ix : bytesRead).toString("utf8");
+  return { start, end, line };
+}
 async function seekAt(file, target) {
   const fh = await fs.promises.open(file, "r");
   try {
@@ -100,44 +118,17 @@ async function seekAt(file, target) {
     let lo = 0,
       hi = size;
     for (let i = 0; i < 32 && lo < hi; i++) {
-      const mid = Math.floor((lo + hi) / 2),
-        pos = mid === 0 ? 0 : mid + 1;
-      if (pos >= size) {
+      const mid = Math.floor((lo + hi) / 2);
+      const rec = await readLineAt(fh, size, mid);
+      if (!rec) {
         hi = mid;
         continue;
       }
-      let buf = Buffer.alloc(4096);
-      const { bytesRead } = await fh.read(buf, 0, buf.length, pos);
-      const end = buf.subarray(0, bytesRead).indexOf(10);
-      if (end < 0) {
-        lo = pos + bytesRead;
-        continue;
-      }
-      const line = buf.subarray(0, end).toString("utf8");
-      const t = stamp(line);
-      if (!Number.isFinite(t) || t < target) lo = pos + end + 1;
-      else hi = mid;
+      const t = stamp(rec.line);
+      if (!Number.isFinite(t) || t < target) lo = rec.end;
+      else hi = rec.start;
     }
-    let pos = lo === 0 ? 0 : lo;
-    if (pos > 0) {
-      const b = Buffer.alloc(1);
-      await fh.read(b, 0, 1, pos - 1);
-      if (b[0] !== 10) {
-        const chunk = Buffer.alloc(65536);
-        let at = pos,
-          found = false;
-        while (at < size && !found) {
-          const { bytesRead } = await fh.read(chunk, 0, chunk.length, at);
-          const ix = chunk.subarray(0, bytesRead).indexOf(10);
-          if (ix >= 0) {
-            pos = at + ix + 1;
-            found = true;
-          } else at += bytesRead;
-        }
-        if (!found) pos = size;
-      }
-    }
-    return pos;
+    return lo;
   } finally {
     await fh.close();
   }
@@ -248,8 +239,9 @@ async function run(o) {
   for (const n of names) {
     const p = path.join(o.logs, n),
       range = await firstLast(p);
-    if (range.first <= end && range.last >= start) files.push(p);
+    if (range.first <= end && range.last >= start) files.push({ p, range });
   }
+  files.sort((a, b) => a.range.first - b.range.first);
   if (!files.length) {
     console.error("Combat logging was off: type /combatlog before the fight");
     return 3;
@@ -259,8 +251,7 @@ async function run(o) {
     deathAt = o.death ? Date.parse(o.death) : null;
   let deathSeen = false,
     deathDamage = null;
-  for (const file of files) {
-    const range = await firstLast(file);
+  for (const { p: file, range } of files) {
     if (range.version && !lines.includes(range.version)) lines.push(range.version);
     const offset = start <= range.first ? 0 : await seekAt(file, start),
       input = fs.createReadStream(file, { start: offset });
@@ -310,15 +301,17 @@ async function run(o) {
     Buffer.byteLength(header()) + 1,
   );
   if (total > max) {
-    const kept = [];
+    const keep = new Array(lines.length).fill(false);
     const reserve = 256;
-    for (const line of lines) {
-      const size = Buffer.byteLength(line) + 1;
-      if (total > max - reserve && !STRUCT.test(line)) {
-        total -= size;
-        dropped++;
-      } else kept.push(line);
+    total = Buffer.byteLength(header()) + 1;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const size = Buffer.byteLength(lines[i]) + 1;
+      if (STRUCT.test(lines[i]) || total + size <= max - reserve) {
+        keep[i] = true;
+        total += size;
+      } else dropped++;
     }
+    const kept = lines.filter((_, i) => keep[i]);
     lines.length = 0;
     for (const line of kept) lines.push(line);
   }
