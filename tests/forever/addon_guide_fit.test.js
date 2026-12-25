@@ -115,15 +115,15 @@ test('rep and profession: hidden below the need, shown once the player reaches i
     'a quest already in the log is shown whatever the rules say');
 });
 
-test('profession rank comes from GetProfessionInfo second return, not maxRank', () => {
+test('profession rank comes from the third GetProfessionInfo return, not the icon', () => {
   const v = vm(`GetProfessions = function() return 1 end
-    GetProfessionInfo = function(i) if i == 1 then return "First Aid", 10, 75 end end
+    GetProfessionInfo = function(i) if i == 1 then return "First Aid", 135966, 10, 75 end end
     C_SkillInfo = { GetNumSkillLines = function() return 0 end }`);
   assert.equal(v.get('RunbackGuidePanel.Skills()("First Aid")'), '10');
 });
 
-test('faction filter uses the English faction token on a localized client', () => {
-  const v = vm(`UnitFactionGroup = function() return "Aliança", "Alliance" end
+test('faction filter uses the first English faction return on a localized client', () => {
+  const v = vm(`UnitFactionGroup = function() return "Alliance", "Aliança" end
     RunbackGuideDB = { guides = { epoch = 1, version = 1, list = { {
       id = "g", title = "G", steps = { { kind = "accept", text = "Alliance only.", questId = 201, faction = "Alliance" } }
     } } }, panel = { shown = true, guide = "g", step = { g = 1 } } }`);
