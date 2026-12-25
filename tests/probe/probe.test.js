@@ -152,3 +152,16 @@ test('gate-table uses exact per-key pass values', () => {
   assert.match(table, /S4[^\n]*PASS/);
   assert.match(table, /F25[^\n]*UNKNOWN/);
 });
+
+test('gate-table marks an advanced-log report present as PASS for F03', () => {
+  const saved = path.join(tmp, 'RunbackProbeF03.lua');
+  const report = path.join(tmp, 'log-report.json');
+  const output = path.join(tmp, 'gate-f03.md');
+  fs.writeFileSync(saved, 'RunbackProbeDB = { ["report"] = "screenshot_hw=CALLED\\n" }');
+  fs.writeFileSync(report, JSON.stringify({ advancedParameters: { present: true } }));
+  const result = spawnSync(process.execPath, [
+    path.join(root, 'probe/gate-table.js'), '--sv', saved, '--log-report', report, '--out', output,
+  ], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(output, 'utf8'), /F03 \| log\.advancedParameters\.present \| true \| PASS/);
+});

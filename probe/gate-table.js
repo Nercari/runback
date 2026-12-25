@@ -63,6 +63,7 @@ const PASS_VALUES = {
   meter_after_combat: ['PASS'],
   sv_readback: ['PASS'],
   loggingcombat_call: ['true'],
+  'log.advancedParameters.present': ['true'],
   ev_regen: ['combat=1'],
   ev_encounter: ['ENCOUNTER_START=1'],
   screenshot_hw: ['PASS'],

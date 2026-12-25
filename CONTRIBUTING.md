@@ -38,7 +38,7 @@ npm install          # test tooling only: fengari (Lua VM) and luaparse
 npm test
 ```
 
-`npm test` runs the portable suite on every platform. The codec round-trip decodes through `capture.ps1` on Windows and through `capture_x11.py` (python3) elsewhere, and through `capture_mac.py` wherever python3 is installed. CI runs the full command on `windows-latest` and `ubuntu-latest` (`.github/workflows/test.yml`).
+`npm test` runs the portable suite on every platform. The codec round-trip decodes through `capture.ps1` on Windows and through `capture_x11.py` (python3) elsewhere, and through `capture_mac.py` wherever python3 is installed. The CI workflow (`.github/workflows/test.yml`) holds the same full command for `windows-latest` and `ubuntu-latest`, but it runs only when started by hand (`workflow_dispatch`).
 
 To try changes in the game, run `node setup.js` (it re-copies the addon into `Interface\AddOns\Runback`) and `/reload`. Bridge changes take effect on the next `npm start`.
 
@@ -80,7 +80,7 @@ Name a new test `tests/<area>/<name>.test.js` (or `tests/<name>_test.js` at the 
 2. One change per PR. Include the test that shows it works.
 3. `npm test` must pass. Say in the PR whether you tried it in the game and on which client build.
 4. Update `README.md` and `docs/` when user-visible behaviour changes, and add a release-note fragment (below). Do not edit `CHANGELOG.md`.
-5. Evidence goes in the PR body. `VERIFY.md` lists the commands to run and never holds their output. Paste the real tails of `npm ci`, `node tools/safety-ci.js` and `npm test` in the body under `PROOF OUTPUT:`, with the full head SHA they ran at on the first line. After you push again, re-run and update the SHA and the output.
+5. Evidence goes in the PR body. `VERIFY.md` lists the commands to run and never holds their output. Paste the real tails of `npm ci`, `node tools/safety-ci.js`, `npm test` and `node tools/upgrade-proof.js` in the body under `PROOF OUTPUT:`, with the full head SHA they ran at on the first line. After you push again, re-run and update the SHA and the output.
 
 ## Release notes
 
@@ -94,7 +94,7 @@ Name a new test `tests/<area>/<name>.test.js` (or `tests/<name>_test.js` at the 
 
 Sections are `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`; each entry is one `- ` line. `changes/README.md` has the details, and `npm test` fails on a fragment that does not parse. Two PRs then add two different files and cannot conflict.
 
-To cut a release, run `npm version minor` (or `patch`, `major`, or an exact version) on a clean `forever` checkout. npm bumps `package.json`, its `version` script runs `node tools/changelog.js release`, which folds every fragment and the old `[Unreleased]` text into a new `## [x.y.z] - date` section, moves the compare links and deletes the fragments, and npm then commits and tags `vX.Y.Z`. `node tools/changelog.js release 1.2.3 --dry-run` shows the section without writing, and `node tools/changelog.js notes 1.2.3` prints a version's text for a release page. CI (`changelog-guard` in `.github/workflows/test.yml`) fails a PR that changes `CHANGELOG.md` without a version bump. The addon's `## Version` in `Runback.toc` is not touched by the build; bump it by hand in the release.
+To cut a release, run `npm version minor` (or `patch`, `major`, or an exact version) on a clean `forever` checkout. npm bumps `package.json`, its `version` script runs `node tools/changelog.js release`, which folds every fragment and the old `[Unreleased]` text into a new `## [x.y.z] - date` section, moves the compare links and deletes the fragments, and npm then commits and tags `vX.Y.Z`. `node tools/changelog.js release 1.2.3 --dry-run` shows the section without writing, and `node tools/changelog.js notes 1.2.3` prints a version's text for a release page. The `changelog-guard` job in `.github/workflows/test.yml` checks a pull request that changes `CHANGELOG.md` without a version bump; because that workflow is `workflow_dispatch` only, run `node tools/changelog.js check --base origin/<base>` locally before merging. The addon's `## Version` in `Runback.toc` is not touched by the build; bump it by hand in the release.
 
 ## Reporting bugs
 
