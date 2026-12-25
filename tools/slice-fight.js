@@ -294,26 +294,27 @@ async function run(o) {
   }
   const max = 2 * 1024 * 1024;
   let dropped = 0;
-  const header = () =>
-    `# slice player=${o.player} start=${o.start} end=${o.end} files=${files.length} lines=${lines.length}${dropped ? `\n# truncated ${dropped} lines` : ""}`;
-  let total = lines.reduce(
+  const header = (lineCount = lines.length, droppedCount = dropped) =>
+    `# slice player=${o.player} start=${o.start} end=${o.end} files=${files.length} lines=${lineCount}${droppedCount ? `\n# truncated ${droppedCount} lines` : ""}`;
+  const total = lines.reduce(
     (n, line) => n + Buffer.byteLength(line) + 1,
     Buffer.byteLength(header()) + 1,
   );
   if (total > max) {
-    const keep = new Array(lines.length).fill(false);
-    const reserve = 256;
-    total = Buffer.byteLength(header()) + 1;
+    let kept = 0;
+    let bytes = 0;
     for (let i = lines.length - 1; i >= 0; i--) {
-      const size = Buffer.byteLength(lines[i]) + 1;
-      if (STRUCT.test(lines[i]) || total + size <= max - reserve) {
-        keep[i] = true;
-        total += size;
-      } else dropped++;
+      const next = bytes + Buffer.byteLength(lines[i]) + 1;
+      const count = kept + 1;
+      const headerBytes = Buffer.byteLength(header(count, lines.length - count)) + 1;
+      if (headerBytes + next > max) break;
+      kept = count;
+      bytes = next;
     }
-    const kept = lines.filter((_, i) => keep[i]);
+    dropped = lines.length - kept;
+    const keptLines = lines.slice(lines.length - kept);
     lines.length = 0;
-    for (const line of kept) lines.push(line);
+    for (const line of keptLines) lines.push(line);
   }
   await fs.promises.mkdir(path.dirname(path.resolve(o.out)), {
     recursive: true,

@@ -145,7 +145,36 @@ test("seek finds a target in the first half of a large log", async (t) => {
   const text = await fs.readFile(out, "utf8");
   assert.ok(text.includes("hit3000"), "the window start matched");
   assert.ok(text.includes("hit3050"), "the window end matched");
-  assert.ok(!text.includes("hit0000") && !text.includes("hit5000"));
+  assert.ok(!/\bhit0\b/.test(text) && !/\bhit5000\b/.test(text));
+});
+test("cap stays under 2 MB with early structural lines and keeps a contiguous newest tail", async (t) => {
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    const event = i % 3 === 0 ? "ENCOUNTER_START" : i % 3 === 1 ? "ZONE_CHANGE" : "UNIT_DIED";
+    rows.push(logLine(1, event, "Creature-0-1", "Hero-Realm"));
+  }
+  const count = 14000;
+  for (let i = 0; i < count; i++) {
+    const tag = `mark${String(i).padStart(5, "0")}`;
+    const event = i % 2 === 0
+      ? `SPELL_DAMAGE,${tag},${"x".repeat(120)}`
+      : `SPELL_DAMAGE,${tag}`;
+    rows.push(logLine(1, event, "Hero-Realm", "Boss"));
+  }
+  const d = await fixture(t, rows), out = path.join(d, "cap-struct.txt");
+  const r = spawnSync(process.execPath, [TOOL, "--logs", d, "--start", "2026-01-02T03:04:00",
+    "--end", "2026-01-02T03:04:02", "--player", "Hero-Realm", "--out", out], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const size = (await fs.stat(out)).size;
+  assert.ok(size <= 2 * 1024 * 1024, `${size} bytes`);
+  const text = await fs.readFile(out, "utf8");
+  assert.match(text, /# truncated \d+ lines/);
+  assert.doesNotMatch(text, /UNIT_DIED|ENCOUNTER_START|ZONE_CHANGE/, "old structural lines are dropped with the wrong tail");
+  const marks = [...text.matchAll(/mark(\d{5})/g)].map((m) => Number(m[1]));
+  assert.ok(marks.length > 0);
+  assert.equal(marks.at(-1), count - 1, "the newest line is kept");
+  assert.equal(marks[0], count - marks.length, "the kept records are the newest tail");
+  for (let i = 1; i < marks.length; i++) assert.equal(marks[i], marks[i - 1] + 1, "kept records are contiguous");
 });
 test("indexes a generated 200k-line log and returns matching slice", async (t) => {
   const rows = Array.from({ length: 200000 }, (_, i) =>
