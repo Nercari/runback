@@ -1632,3 +1632,18 @@ test('check reads only: it sends nothing and prints nothing to chat', () => {
   assert.equal(vm.evaluate('RunbackDB.outbox'), null);
   assert.equal(vm.evaluate('(table.concat(STUB.prints, "\\n"):find("Launch check") ~= nil)'), 'false');
 });
+
+test('Resend keeps the command, allow list, context and temporary-context marker', () => {
+  const vm = newVM();
+  login(vm);
+  connect(vm);
+  vm.run('Runback.Send("Review my last fight.", {"Read"}, { cmd = "review", context = "lastFight=synthetic" })');
+  const before = stripRecords(vm).find(r => r.text === 'Review my last fight.');
+  assert.ok(before && before.ctx, 'sent with a context');
+  assert.ok(before.flags.includes('cmd=review'));
+  assert.ok(before.flags.includes('allow=Read'));
+  vm.run('Runback.Resend()');
+  const after = stripRecords(vm).find(r => r.text === 'Review my last fight.');
+  assert.equal(after.flags, before.flags);
+  assert.equal(after.ctx, before.ctx);
+});

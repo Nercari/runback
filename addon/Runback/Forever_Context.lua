@@ -1,6 +1,7 @@
 local fights, deaths = {}, {}
 local current, encounterName, quest, loginAt = nil, nil, nil, time()
 local xpGained, xpStart = 0, UnitXP and UnitXP("player") or 0
+local xpMax = UnitXPMax and UnitXPMax("player") or 0
 local meter, playedTotal, playedLevel
 
 local function AddFight(started, stopped)
@@ -125,7 +126,7 @@ RunbackForever.Register({
 	name = "context",
 	events = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, ENCOUNTER_START = true,
 		ENCOUNTER_END = true, PLAYER_DEAD = true, QUEST_DETAIL = true, PLAYER_XP_UPDATE = true,
-		PLAYER_LEVEL_UP = true, TIME_PLAYED_MSG = true },
+		TIME_PLAYED_MSG = true },
 	context = Summary,
 	onEvent = function(event, ...)
 		if event == "PLAYER_REGEN_DISABLED" then
@@ -155,10 +156,17 @@ RunbackForever.Register({
 		if event == "QUEST_DETAIL" then quest = tostring(GetQuestID and GetQuestID() or "") .. " " .. tostring(GetTitleText and GetTitleText() or "") end
 		if event == "PLAYER_XP_UPDATE" then
 			local now = UnitXP("player") or 0
-			if now >= xpStart then xpGained = xpGained + now - xpStart end
-			xpStart = now
+			local max = UnitXPMax and UnitXPMax("player") or xpMax
+			-- The XP bar itself shows a new level: the value drops, or the bar maximum changes.
+			local changed = now < xpStart or (max > 0 and xpMax > 0 and max ~= xpMax)
+			if changed then
+				if xpMax > xpStart then xpGained = xpGained + (xpMax - xpStart) end
+				xpGained = xpGained + now
+			elseif now >= xpStart then
+				xpGained = xpGained + now - xpStart
+			end
+			xpStart, xpMax = now, max
 		end
-		if event == "PLAYER_LEVEL_UP" then xpStart = 0 end
 		if event == "TIME_PLAYED_MSG" then playedTotal, playedLevel = ... end
 	end,
 	init = function()

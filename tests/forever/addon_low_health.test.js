@@ -94,3 +94,41 @@ test('nothing is sent while the fight is on', () => {
   v.run('RunbackDB.outbox = nil; Runback.Send("recap", nil, { cmd = "recap" })');
   assert.equal(v.get('RunbackDB.outbox'), 'nil');
 });
+
+function xpVM() {
+  return createAddonVM({
+    strictLoad: true,
+    only: onlyFiles(['Codec.lua', 'Inbox.lua', 'Runback.lua', 'Forever.lua', 'Forever_UI.lua', 'Forever_Lockout.lua', 'Forever_Context.lua']),
+    beforeLoad: `unpack = table.unpack
+      XP, XPMAX, LVL = 900, 1000, 23
+      UnitXP = function() return XP end
+      UnitXPMax = function() return XPMAX end
+      UnitLevel = function() return LVL end`,
+    afterLoad: 'STUB.FireEvent("ADDON_LOADED", "Runback"); STUB.FireEvent("PLAYER_LOGIN"); STUB.RunTimers()',
+  });
+}
+
+test('XP gained across a level-up counts the old bar remainder in either event order', () => {
+  for (const order of ['xp-first', 'level-first']) {
+    const v = xpVM();
+    v.run('STUB.now = 1100; LVL = 24; XP = 50; XPMAX = 2000');
+    if (order === 'xp-first') {
+      v.run('STUB.FireEvent("PLAYER_XP_UPDATE", "player"); STUB.FireEvent("PLAYER_LEVEL_UP", 24)');
+    } else {
+      v.run('STUB.FireEvent("PLAYER_LEVEL_UP", 24); STUB.FireEvent("PLAYER_XP_UPDATE", "player")');
+    }
+    const ctx = v.get('Runback.GameContext("level")');
+    assert.match(ctx, /xph=5400(\n|$)/, `${order}: 150 XP in 100 s -> 5400 XP/h\n${ctx}`);
+  }
+});
+
+test('XP per hour detects the level change from the bar, not a stale UnitLevel', () => {
+  const v = xpVM();
+  v.run('STUB.now = 1100; STUB.FireEvent("PLAYER_LEVEL_UP", 24); XP = 50; XPMAX = 2000; STUB.FireEvent("PLAYER_XP_UPDATE", "player")');
+  assert.equal(v.get('UnitLevel("player")'), '23', 'UnitLevel still reports the old level during the first update');
+  let ctx = v.get('Runback.GameContext("level")');
+  assert.match(ctx, /xph=5400(\n|$)/, `150 XP in 100 s -> 5400 XP/h\n${ctx}`);
+  v.run('LVL = 24; XP = 125; STUB.FireEvent("PLAYER_XP_UPDATE", "player")');
+  ctx = v.get('Runback.GameContext("level")');
+  assert.match(ctx, /xph=8100(\n|$)/, `225 XP in 100 s -> 8100 XP/h\n${ctx}`);
+});

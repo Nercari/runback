@@ -378,8 +378,10 @@ local function InitDB()
 	end
 end
 
-local function AddHistory(chat, role, text, id, denied, agent)
-	table.insert(chat.history, { role = role, text = text, id = id, t = time(), denied = denied, agent = agent })
+local function AddHistory(chat, role, text, id, denied, agent, extra)
+	local entry = { role = role, text = text, id = id, t = time(), denied = denied, agent = agent }
+	if type(extra) == "table" then for key, value in pairs(extra) do entry[key] = value end end
+	table.insert(chat.history, entry)
 	while #chat.history > MAX_HISTORY do
 		table.remove(chat.history, 1)
 	end
@@ -1654,7 +1656,7 @@ function Runback.Send(text, allow, opts)
 	c.draft = nil
 	c.progress = nil
 	c.stall = nil
-	AddHistory(c, "user", text, id)
+	AddHistory(c, "user", text, id, nil, nil, { flags = flags, ctx = ctx, temporaryContext = temporaryContext })
 	-- A chat still carrying its default name takes its title from the first message
 	-- you send (system notes like "/runback cd" before it don't count).
 	if c.name:match("^Chat %d+$") then
@@ -1753,15 +1755,17 @@ end
 function Runback.Resend()
 	local c = ActiveChat()
 	if not c or not c.pendingId then return end
-	local text
+	local msg
 	for i = #c.history, 1, -1 do
 		if c.history[i].id == c.pendingId and c.history[i].role == "user" then
-			text = c.history[i].text
+			msg = c.history[i]
 			break
 		end
 	end
-	if not text then return end
-	run.outbound[c.pendingId] = { chat = c.id, cwd = c.cwd, flags = PoolFlags(c), name = c.name, text = text, sentAt = GetTime() }
+	if not msg then return end
+	local text = msg.text
+	run.outbound[c.pendingId] = { chat = c.id, cwd = c.cwd, flags = msg.flags or PoolFlags(c), name = c.name,
+		text = text, ctx = msg.ctx, temporaryContext = msg.temporaryContext, sentAt = GetTime() }
 	run.sentAt = GetTime()
 	run.polls = 0
 	ScheduleNextPoll()
