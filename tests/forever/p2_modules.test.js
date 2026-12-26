@@ -105,6 +105,54 @@ test('bulk writes newer tables once and invokes logout journal handler', () => {
   assert.equal(ctx.state.forever.bulk.ah.version, 1);
 });
 
+test('journal version is marked done only after a done run and retries after an error', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p2-bulk-fail-'));
+  const outcomes = [{ status: 'error', text: 'boom' }, { status: 'done', text: 'saved' }];
+  const ctx = { cfg: { agent: 'claude', forever: {
+    mentorDir: dir, clientDir: dir, journal: { enabled: true, dir, agent: '' },
+  } }, state: { forever: { bulk: {} } }, saveState() {}, atomicWrite: (f, t) => fs.writeFileSync(f, t),
+  runAgentOnce() { return Promise.resolve(outcomes.shift() || { status: 'done' }); } };
+  bulk.init(ctx);
+  const src = 'Runback_Bulk = { ["journal"] = { ["version"] = 1, ["at"] = 1, ["logout"] = true } }';
+  bulk.onSavedVariables(src, ctx);
+  await new Promise(r => setImmediate(r));
+  assert.equal(ctx.state.forever.bulk.journal, undefined);
+  assert.equal(fs.readFileSync(path.join(dir, 'bulk', 'journal.json'), 'utf8').includes('"version": 1'), true);
+  bulk.onSavedVariables(src, ctx);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(ctx.state.forever.bulk.journal, { version: 1, at: 1 });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('an overlapping logout runs after the active journal and is marked only when written', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p2-bulk-overlap-'));
+  const runs = [];
+  const ctx = { cfg: { agent: 'claude', forever: {
+    mentorDir: dir, clientDir: dir, journal: { enabled: true, dir, agent: '' },
+  } }, state: { forever: { bulk: {} } }, saveState() {}, atomicWrite: (f, t) => fs.writeFileSync(f, t),
+  runAgentOnce(opts) {
+    const run = { opts };
+    run.promise = new Promise(resolve => { run.resolve = resolve; });
+    runs.push(run);
+    return run.promise;
+  } };
+  bulk.init(ctx);
+  const src = v => `Runback_Bulk = { ["journal"] = { ["version"] = ${v}, ["at"] = ${v}, ["logout"] = true } }`;
+  bulk.onSavedVariables(src(1), ctx);
+  bulk.onSavedVariables(src(2), ctx);
+  assert.equal(runs.length, 1);
+  assert.equal(ctx.state.forever.bulk.journal, undefined);
+  runs[0].resolve({ status: 'done' });
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(ctx.state.forever.bulk.journal, { version: 1, at: 1 });
+  assert.equal(runs.length, 2);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'bulk', 'journal.json'), 'utf8')).version, 2);
+  runs[1].resolve({ status: 'done' });
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(ctx.state.forever.bulk.journal, { version: 2, at: 2 });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('screenshot look attaches newest and refuses agy', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p2-shot-'));
   const a = path.join(dir, 'a.png'), b = path.join(dir, 'b.jpg');

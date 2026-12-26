@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const lua = require('../lua-table');
 module.exports = {
-  init(ctx) { this.ctx = ctx; this.tries = 0; },
+  init(ctx) { this.ctx = ctx; this.tries = 0; this.pendingJournal = null; },
   onSavedVariables(src, ctx) {
     let root;
     try { root = lua.parseGlobal(src, 'Runback_Bulk'); this.tries = 0; }
@@ -21,20 +21,37 @@ module.exports = {
       const dir = path.join(mentorDir, 'bulk');
       fs.mkdirSync(dir, { recursive: true });
       ctx.atomicWrite(path.join(dir, `${name}.json`), JSON.stringify(table, null, 2) + '\n');
+      if (name === 'journal' && table.logout && ctx.cfg.forever.journal.enabled !== false) {
+        // The newest logout waits here until the agent writes it and returns done.
+        this.pendingJournal = table;
+        this.startJournal(ctx, mentorDir);
+        continue;
+      }
       ctx.state.forever.bulk[name] = { version: Number(table.version), at: Number(table.at) };
       ctx.saveState();
-      if (name === 'journal' && table.logout && ctx.cfg.forever.journal.enabled !== false) {
-        const now = new Date();
-        const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const outputFile = path.join(ctx.cfg.forever.journal.dir, `${day}.md`);
-        const prompt = `[runback cmd=journal]\nWrite today's session story per AGENTS.md (Journal) ` +
-          `from bulk/journal.json into ${outputFile}. Screenshots folder: ` +
-          `${ctx.cfg.forever.clientDir}\\Screenshots.`;
-        // One journal run at a time, however often the file changes.
-        if (this.journalRun) continue;
-        this.journalRun = Promise.resolve(ctx.runAgentOnce({ agentId: ctx.cfg.forever.journal.agent || ctx.cfg.agent, cwd: mentorDir, chat: 'journal', prompt }))
-          .finally(() => { this.journalRun = null; });
-      }
     }
+  },
+  startJournal(ctx, mentorDir) {
+    if (this.journalRun || !this.pendingJournal) return;
+    const table = this.pendingJournal;
+    this.pendingJournal = null;
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const outputFile = path.join(ctx.cfg.forever.journal.dir, `${day}.md`);
+    const prompt = `[runback cmd=journal]\nWrite today's session story per AGENTS.md (Journal) ` +
+      `from bulk/journal.json into ${outputFile}. Screenshots folder: ` +
+      `${ctx.cfg.forever.clientDir}\\Screenshots.`;
+    // One journal run at a time, however often the file changes.
+    this.journalRun = Promise.resolve(ctx.runAgentOnce({ agentId: ctx.cfg.forever.journal.agent || ctx.cfg.agent, cwd: mentorDir, chat: 'journal', prompt }))
+      .then(result => Boolean(result && result.status === 'done'), () => false)
+      .then(done => {
+        if (done) {
+          ctx.state.forever.bulk.journal = { version: Number(table.version), at: Number(table.at) };
+          ctx.saveState();
+        } else if (!this.pendingJournal) this.pendingJournal = table;
+        const retry = Boolean(this.pendingJournal) && (done || this.pendingJournal !== table);
+        this.journalRun = null;
+        if (retry) this.startJournal(ctx, mentorDir);
+      });
   },
 };

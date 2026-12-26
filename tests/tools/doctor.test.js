@@ -258,6 +258,34 @@ test('a second supervisor and a --help run keep a live owner pid record', (t) =>
   assert.equal(fs.readFileSync(pidFile, 'utf8').trim(), String(process.pid));
 });
 
+test('a second supervisor names the live owner and exits 0 without starting the bridge', (t) => {
+  const bridgeDir = tempBridgeDir(t);
+  const root = path.dirname(bridgeDir);
+  fs.copyFileSync(path.join(ROOT, 'bridge', 'supervisor.js'), path.join(bridgeDir, 'supervisor.js'));
+  const marker = path.join(root, 'started.log');
+  fs.writeFileSync(path.join(bridgeDir, 'bridge.js'),
+    `require('fs').appendFileSync(${JSON.stringify(marker)}, 'run ' + process.argv.slice(2).join(' ') + '\\n'); process.exit(0);\n`);
+  const pidFile = supervisorPidFile(bridgeDir);
+  const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => owner.kill());
+  fs.writeFileSync(pidFile, String(owner.pid));
+  const runSupervisor = (args) => spawnSync(process.execPath, [path.join(bridgeDir, 'supervisor.js'), ...args], { encoding: 'utf8' });
+  const second = runSupervisor([]);
+  assert.equal(second.status, 0);
+  assert.equal(second.stdout.trim().split('\n').length, 1);
+  assert.match(second.stdout, new RegExp(`already runs[^\\n]*${owner.pid}`));
+  assert.equal(fs.existsSync(marker), false);
+  assert.equal(fs.readFileSync(pidFile, 'utf8').trim(), String(owner.pid));
+  assert.equal(runSupervisor(['--help']).status, 0);
+  assert.equal(runSupervisor(['--once']).status, 0);
+  assert.equal(fs.readFileSync(marker, 'utf8').trim(), 'run --help\nrun --once');
+  const dead = spawnSync(process.execPath, ['-e', 'process.exit(0)']);
+  fs.writeFileSync(pidFile, String(dead.pid));
+  fs.writeFileSync(marker, '');
+  assert.equal(runSupervisor([]).status, 0);
+  assert.equal(fs.readFileSync(marker, 'utf8').trim(), 'run');
+});
+
 test('readSupervisorPid finds a supervisor started without a pid file', (t) => {
   const bridgeDir = tempBridgeDir(t);
   assert.equal(fs.existsSync(supervisorPidFile(bridgeDir)), false);

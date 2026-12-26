@@ -19,12 +19,13 @@ function pidAlive(pid) {
 
 function writePidFile() {
   // --help and --once are not a supervisor; a live supervisor keeps its record.
-  if (process.argv.slice(2).some((a) => a === '--help' || a === '-h' || a === '--once')) return;
+  if (process.argv.slice(2).some((a) => a === '--help' || a === '-h' || a === '--once')) return 0;
   try {
     const owner = Number(fs.readFileSync(PID_FILE, 'utf8').trim());
-    if (owner && owner !== process.pid && pidAlive(owner)) return;
+    if (owner && owner !== process.pid && pidAlive(owner)) return owner;
   } catch {}
   try { fs.writeFileSync(PID_FILE, String(process.pid)); } catch {}
+  return 0;
 }
 
 function clearPidFile() {
@@ -34,7 +35,11 @@ function clearPidFile() {
   } catch {}
 }
 
-writePidFile();
+const owner = writePidFile();
+if (owner) {
+  console.log(`bridge already runs (pid ${owner})`);
+  process.exit(0);
+}
 
 function start() {
   child = spawn(process.execPath, [path.join(__dirname, 'bridge.js'), ...process.argv.slice(2)], { stdio: 'inherit' });
